@@ -63,6 +63,35 @@ Wire layouts are in [PROTOCOL.md](../PROTOCOL.md).
   The 2.5 reliability release note does not establish which recovery
   sequences are required on 2.5.1. [Bench error observations](https://github.com/kmorrill/ep-series-sysex/blob/main/docs/errors.md)
 
+## OS 2.6.1 bench results
+
+One EP-133, run with Krate's e2e suite (`pytest -m e2e --device "EP-133"`).
+This is a bench result, not a checked-in capture.
+
+- **Version.** GREET reports `os_version` and `sw_version` `2.6.1`,
+  `bl_version` `1000.0.12`, `sku` `TE032AS002` (`base_sku` `TE032AS001`).
+  USB identity still returns zero version bytes.
+- **Working.** Slot listing, `info`, metadata read, upload and delete.
+  Uploaded test samples appeared at their exact PCM sizes. Rename is
+  unconfirmed because its only e2e test failed.
+- **Sample GET fails.** A whole-file read of slot 1 (44,824 B) stopped at
+  368 B, logging `Page mismatch: expected 1, got 14197`. Krate requests pages
+  with the little-endian 14-bit field described under
+  [Download protocol](../PROTOCOL.md#download-protocol). The same slot read
+  completely with the big-endian page reader in
+  [ep-series-sysex](https://github.com/kmorrill/ep-series-sysex/blob/main/epsysex/fileclient.py).
+  Krate has no GET bench on 2.5.1, so this result does not show whether the
+  failure started in 2.6.
+- **e2e result: 8 passed, 11 failed.** All 11 failures are in tests that
+  download a sample, or that re-read the slot list after a failed download in
+  the same session: `test_encoding`, `test_get_populated_slot`,
+  `test_squash_roundtrip`, every `test_upload_slots` test, `test_tui_rename`
+  and every `test_tui_upload_move` test. Tracing each one back to GET is
+  inferred, not isolated. `test_get_creates_wav` and `test_get_auto_filename`
+  pass on the truncated file because they do not check its size.
+- **Cleanup risk.** Failed TUI and slot-range tests left samples in slots 50
+  and 980. Their cleanup did not run.
+
 ## Capture findings
 
 ### Download completion and recovery
