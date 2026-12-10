@@ -33,6 +33,16 @@ from core.types import Packed7
 
 DOWNLOAD_CHUNK_SIZE = 433
 SOUNDS_NODE_ID = 1000
+CMD_GREET = 0x01
+# Universal identity request and the reply of a real EP-133 (version bytes zero).
+IDENTITY_REQUEST = bytes.fromhex("f07e7f0601f7")
+IDENTITY_REPLY = bytes.fromhex("f07e3306020020762000020000000000f7")
+GREET_TEXT = (
+    b"product:EP-133;mode:normal;base_sku:TE032AS001;sku:TE032AS002;"
+    b"os_version:2.6.1;sw_version:2.6.1;bl_version:1000.0.12;serial:EMULATOR"
+)
+# FILE INIT reply: 512-byte chunk size.
+FILE_INIT_REPLY = bytes([0x0C, 0x00, 0x00, 0x02, 0x00])
 # Capacity reported by a 128 MB EP-133 (sku TE032AS002).
 STORAGE_CAPACITY_BYTES = 127801344
 
@@ -152,6 +162,8 @@ class EP133Emulator:
 
         Return value: list of (response_bytes, delay_seconds).
         """
+        if raw == IDENTITY_REQUEST:
+            return [(IDENTITY_REPLY, self._delay())]
         if len(raw) < 9 or raw[0] != SYSEX_START or raw[-1] != SYSEX_END:
             return []
         if raw[1:4] != TE_MFG_ID or raw[4:6] != DEVICE_FAMILY:
@@ -160,8 +172,14 @@ class EP133Emulator:
         cmd = raw[6]
         seq = raw[7] & 0x7F
 
-        # Device init packets; no response required for this client.
+        # Session start-up. The client waits for each of these replies, so an
+        # emulator that stays silent costs it a full timeout per request.
         if cmd == SysExCmd.INIT:
+            if raw[8] == CMD_GREET:
+                body = bytes([CMD_GREET, 0x00]) + Packed7.pack(GREET_TEXT)
+                return [(self._build_sysex_response(0x21, seq, body, file_group=False), self._delay())]
+            if raw[8] == CMD_FILE:
+                return [(self._build_file_response(0x21, seq, 0, FILE_INIT_REPLY), self._delay())]
             return []
 
         if len(raw) < 10 or raw[8] != CMD_FILE:

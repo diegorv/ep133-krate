@@ -30,10 +30,15 @@ Krate's high request-ID bytes.
 | `0x7D` | GET selects one download slot and returns synthetic open fields. Data uses 433-byte chunks and a big-endian u16 page. As on OS 2.6.1, only the next sequential page is served: another page number returns status 1 `unexpected page` and closes the transfer, and a page request with no open transfer returns `not initialized`. |
 | `0x7E` | PUT stages one active stream and marks EOF on an empty page. The emulator commits on `0x0B` and returns an empty success body. On the device `0x0B` reads a STAT record. This route also handles DELETE. |
 
-Byte `0x61` is ignored. A non-FILE request with byte `0x77` can return a
+Session start-up is answered the way a real EP-133 on OS 2.6.1 answers it:
+the universal identity request, GREET (`0x61` … `01`, an ASCII `key:value;`
+list) and FILE INIT (`0x61` … `05`, chunk size 512). The client waits for each
+of these, so a silent emulator would cost it a timeout per request. Other
+`0x61` requests are ignored. A non-FILE request with byte `0x77` can return a
 synthetic info string. Its `2.0.5` label is test data. The emulator has no
-models for project TARs, pad assignment, audition, live storage statistics,
-unsolicited events, or FILE session recovery.
+models for project TARs, pad assignment, audition, unsolicited events, or
+FILE session recovery. The storage query on `/sounds` reports a fixed
+128 MB capacity minus the bytes held in the emulated slots.
 
 Keep emulator tests focused on client behavior. For a wire change, compare
 the request and reply against a capture using the

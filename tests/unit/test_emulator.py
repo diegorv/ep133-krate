@@ -172,3 +172,35 @@ def test_emulator_reports_storage_on_sounds_node():
     used = sum(sample.size for sample in emu._samples.values())
     assert storage["max_capacity"] > 0
     assert storage["free_space_in_bytes"] == storage["max_capacity"] - used
+
+
+# The three requests EP133Client._initialize() sends, as seen on the wire.
+IDENTITY_REQUEST = bytes.fromhex("f07e7f0601f7")
+GREET_REQUEST = bytes.fromhex("f00020763340611701f7")
+FILE_INIT_REQUEST = bytes.fromhex("f0002076334061180500010100400000f7")
+
+
+def test_emulator_answers_identity_request():
+    emu = EP133Emulator()
+    resp = emu.handle_sysex(IDENTITY_REQUEST)[0][0]
+    # Reply shape of a real EP-133: TE manufacturer id, version bytes zero.
+    assert resp == bytes.fromhex("f07e33060200207620000200000000" "00f7")
+
+
+def test_emulator_answers_greet_with_product_info():
+    from core.client import EP133Client
+
+    emu = EP133Emulator()
+    resp = emu.handle_sysex(GREET_REQUEST)[0][0]
+    assert resp[6] == 0x21 and resp[7] == 0x17
+    info = EP133Client._parse_init_response(resp)
+    assert info["device_name"] == "EP-133"
+    assert info["device_version"] == "2.6.1"
+
+
+def test_emulator_answers_file_init_with_chunk_size():
+    emu = EP133Emulator()
+    resp = emu.handle_sysex(FILE_INIT_REQUEST)[0][0]
+    cmd, seq, status, payload = _decode_file_response(resp)
+    assert (cmd, seq, status) == (0x21, 0x18, 0)
+    assert payload == bytes([0x0C, 0x00, 0x00, 0x02, 0x00])
