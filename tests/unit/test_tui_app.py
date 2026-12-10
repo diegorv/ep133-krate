@@ -1019,6 +1019,11 @@ def test_precalc_cache_hit_skips_midi_download():
             download_calls.append(slot)
             return None
 
+        def _load_ratio(self):
+            # The precalc step backs off under system load; keep the test
+            # independent of how busy the machine is.
+            return 0.0
+
     event_q: _Queue = _Queue()
     req_q: _Queue = _Queue()
 

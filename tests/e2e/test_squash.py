@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-from cli.sysinfo import extract_total_memory as _extract_total_memory
 from core.client import EP133Error
 
 from tests.helpers import create_test_wav
@@ -17,6 +16,7 @@ SQUASH_START = 891  # 893 → 891, 895 → 892
 SQUASH_END = 899
 EXPECTED_SLOTS = [891, 892]
 MIN_FREE_BYTES = 100_000  # 100 KB
+SOUNDS_NODE_ID = 1000
 
 
 def _squash_range(client, start: int, end: int) -> None:
@@ -50,11 +50,10 @@ class TestSquashHardware:
         if occupied:
             pytest.skip(f"Test slots not clean: {occupied}")
 
-        # Memory check
-        info = ep133_client.device_info()
-        total_mem = _extract_total_memory(info) or (64 * 1024 * 1024)
-        used_size = sum(int(e.get("size") or 0) for e in sounds.values())
-        free = total_mem - used_size
+        # Memory check: ask the device, since capacity differs per SKU
+        # (64 MB and 128 MB units exist).
+        storage = ep133_client.get_node_metadata(SOUNDS_NODE_ID) or {}
+        free = int(storage.get("free_space_in_bytes") or 0)
         assert free >= MIN_FREE_BYTES, f"Insufficient free memory: {free:,} bytes"
 
         with tempfile.TemporaryDirectory() as td:

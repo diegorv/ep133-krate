@@ -104,24 +104,6 @@ class U14(WireType):
         return self.value
 
 
-class U14LE(U14):
-    """A 14-bit value split into two 7-bit MIDI bytes (lo, hi)."""
-
-    def encode(self) -> bytes:
-        u14 = super().encode()
-        return bytes([u14[1], u14[0]])
-
-    @classmethod
-    def decode(cls, data: bytes) -> tuple["U14LE", int]:
-        if len(data) < 2:
-            raise TruncatedMessageError("Insufficient data for U14LE decode")
-        lo, hi = data[0], data[1]
-        if hi > 127 or lo > 127:
-            raise WireDataError(f"U14LE bytes must be <= 127")
-        value = (hi << 7) | lo
-        return cls(value), 2
-
-
 class BE16(WireType):
     """A 16-bit Big-Endian value (raw bytes, not 7-bit safe)."""
 

@@ -28,7 +28,7 @@ from .models import (
     MetadataGetLegacyRequest, MetadataGetRequest, MetadataSetRequest,
     FileListRequest, InfoRequest, DeleteRequest, AuditionRequest
 )
-from .types import Packed7, U14LE
+from .types import Packed7
 from .operations import UploadTransaction
 
 
@@ -598,7 +598,7 @@ class EP133Client:
                 break
             all_data.extend(chunk)
             received += len(chunk)
-            page = (page + 1) & 0x3FFF
+            page = (page + 1) & 0xFFFF
 
         return bytes(all_data)[: file_info["size"]]
 
@@ -610,17 +610,21 @@ class EP133Client:
                 return None
             body = raw[1:-1]
             if (
-                len(body) <= 12
+                len(body) < 9
                 or body[5] not in (SysExCmd.RESPONSE, SysExCmd.RESPONSE_ALT)
                 or body[7] != CMD_FILE
             ):
                 continue
             decoded = Packed7.unpack(body[9:])
+            if body[8] != 0:
+                # A nonzero status carries an ASCII reason, not page data.
+                reason = bytes(decoded).decode("ascii", errors="replace").strip("\x00 ")
+                raise EP133Error(f"Download of page {page} rejected: {reason or body[8]}")
             if len(decoded) <= 2:
                 continue
-            echo_page, _ = U14LE.decode(decoded[:2])
-            if int(echo_page) != page:
-                _log.warning("Page mismatch: expected %d, got %d", page, int(echo_page))
+            echo_page = (decoded[0] << 8) | decoded[1]
+            if echo_page != page:
+                _log.warning("Page mismatch: expected %d, got %d", page, echo_page)
                 continue
             return bytes(decoded[2:])
         return None

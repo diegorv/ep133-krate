@@ -28,10 +28,13 @@ from core.models import (
     SysExCmd,
     TE_MFG_ID,
 )
-from core.types import Packed7, U14LE
+from core.types import Packed7
 
 
 DOWNLOAD_CHUNK_SIZE = 433
+SOUNDS_NODE_ID = 1000
+# Capacity reported by a 128 MB EP-133 (sku TE032AS002).
+STORAGE_CAPACITY_BYTES = 127801344
 
 
 @dataclass
@@ -82,6 +85,8 @@ class EP133Emulator:
         self._samples: dict[int, SampleSlot] = {}
         self._pending: dict[int, PendingUpload] = {}
         self._download_slot: int | None = None
+        # Next page a GET may request; None when no transfer is open.
+        self._download_next_page: int | None = None
         self._populate_default_samples()
 
     def start(self) -> None:
@@ -244,6 +249,7 @@ class EP133Emulator:
             if not sample:
                 return [(self._build_file_response(0x3D, seq, 2, b""), self._delay())]
             self._download_slot = slot
+            self._download_next_page = 0
             out = (
                 bytes([FileOp.GET, 0x00, 0x05])
                 + sample.size.to_bytes(4, "big")
@@ -254,14 +260,21 @@ class EP133Emulator:
             return [(self._build_file_response(0x3D, seq, 0, out), self._delay())]
 
         if subtype == 0x01 and len(payload) >= 4:
-            page, _ = U14LE.decode(payload[2:4])
-            page_index = int(page.to_python())
+            page_index = int.from_bytes(payload[2:4], "big")
+            # OS 2.6.1 serves only the next sequential page; anything else is
+            # rejected and closes the transfer.
+            if self._download_next_page is None:
+                return [(self._build_file_response(0x3D, seq, 1, b"not initialized"), self._delay())]
+            if page_index != self._download_next_page:
+                self._download_next_page = None
+                return [(self._build_file_response(0x3D, seq, 1, b"unexpected page"), self._delay())]
+            self._download_next_page += 1
             sample = self._current_download_sample()
             if sample is None:
                 return [(self._build_file_response(0x3D, seq, 2, b""), self._delay())]
             start = page_index * DOWNLOAD_CHUNK_SIZE
             chunk = sample.data[start : start + DOWNLOAD_CHUNK_SIZE]
-            out = U14LE(page_index).encode() + chunk
+            out = page_index.to_bytes(2, "big") + chunk
             return [(self._build_file_response(0x3D, seq, 0, out), self._page_delay())]
 
         return [(self._build_file_response(0x3D, seq, 1, b""), self._delay())]
@@ -352,6 +365,12 @@ class EP133Emulator:
             sample = self._samples.get(node_id)
             if sample:
                 return dict(sample.metadata)
+            if node_id == SOUNDS_NODE_ID:
+                used = sum(s.size for s in self._samples.values())
+                return {
+                    "max_capacity": STORAGE_CAPACITY_BYTES,
+                    "free_space_in_bytes": STORAGE_CAPACITY_BYTES - used,
+                }
             return {
                 "name": f"slot {node_id:03d}",
                 "channels": 1,

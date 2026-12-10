@@ -39,9 +39,15 @@ def test_build_download_init_request_slot_129_decodes_raw():
 def test_build_download_chunk_request_page_128_decodes_raw():
     msg = DownloadChunkRequest(page=128).pack_payload()
     raw = _decode_payload(msg)
-    # payload_raw = [FileOp.GET, GET_DATA, page_lo, page_hi]
+    # payload_raw = [FileOp.GET, GET_DATA, page_hi, page_lo]: the page is a
+    # big-endian u16, like every other page field in the FILE protocol.
     assert raw[0] == FileOp.GET
-    assert raw[2:] == bytes([0x00, 0x01])
+    assert raw[2:] == bytes([0x00, 0x80])
+
+
+def test_build_download_chunk_request_page_256_decodes_raw():
+    raw = _decode_payload(DownloadChunkRequest(page=256).pack_payload())
+    assert raw[2:] == bytes([0x01, 0x00])
 
 
 def test_build_file_list_request_node_1000_page_0_decodes_raw():

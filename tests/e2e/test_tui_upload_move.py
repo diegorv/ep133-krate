@@ -12,6 +12,9 @@ from tui import actions
 pytestmark = pytest.mark.e2e
 
 UPLOAD_SLOT = 50  # Use a high slot unlikely to conflict with existing samples
+# The start-up inventory load reads metadata slot by slot: about 22 s for a
+# 536-sample library on a real device.
+STARTUP_TIMEOUT_S = 90.0
 
 
 async def _wait_until(predicate, *, timeout_s: float = 12.0, step_s: float = 0.05) -> None:
@@ -32,7 +35,7 @@ def test_tui_upload_populates_slot(device_name, emulator_device):
         async def _run():
             app = TUIApp(device_name=device_name, debug=False)
             async with app.run_test() as pilot:
-                await _wait_until(lambda: not app.state.busy, timeout_s=12.0)
+                await _wait_until(lambda: not app.state.busy, timeout_s=STARTUP_TIMEOUT_S)
 
                 # Ensure slot is empty before upload
                 if app.state.slots[UPLOAD_SLOT].exists:
@@ -68,7 +71,7 @@ def test_tui_move_transfers_sample(device_name, emulator_device):
         async def _run():
             app = TUIApp(device_name=device_name, debug=False)
             async with app.run_test() as pilot:
-                await _wait_until(lambda: not app.state.busy, timeout_s=12.0)
+                await _wait_until(lambda: not app.state.busy, timeout_s=STARTUP_TIMEOUT_S)
 
                 # Clean both slots
                 for slot in (src_slot, dst_slot):
@@ -111,7 +114,7 @@ def test_tui_inventory_not_empty_after_upload(device_name, emulator_device):
         async def _run():
             app = TUIApp(device_name=device_name, debug=False)
             async with app.run_test() as pilot:
-                await _wait_until(lambda: not app.state.busy, timeout_s=12.0)
+                await _wait_until(lambda: not app.state.busy, timeout_s=STARTUP_TIMEOUT_S)
 
                 # Ensure slot is empty
                 if app.state.slots[UPLOAD_SLOT].exists:

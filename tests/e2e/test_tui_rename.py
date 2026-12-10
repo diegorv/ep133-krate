@@ -8,6 +8,10 @@ from tui.ui import TextInputModal
 
 pytestmark = pytest.mark.e2e
 
+# The start-up inventory load reads metadata slot by slot: about 22 s for a
+# 536-sample library on a real device.
+STARTUP_TIMEOUT_S = 90.0
+
 
 async def _wait_until(predicate, *, timeout_s: float = 5.0, step_s: float = 0.05) -> None:
     deadline = asyncio.get_running_loop().time() + timeout_s
@@ -27,7 +31,7 @@ def test_tui_rename_roundtrip_with_emulator(device_name, emulator_device):
                 lambda: app.state.slots[1].name != "001.pcm",
                 timeout_s=5.0,
             )
-            await _wait_until(lambda: not app.state.busy, timeout_s=12.0)
+            await _wait_until(lambda: not app.state.busy, timeout_s=STARTUP_TIMEOUT_S)
 
             original_name = app.state.slots[1].name
             new_name = "tui rename e2e"

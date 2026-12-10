@@ -15,7 +15,7 @@ from core.models import (
     parse_file_list_response,
     slot_from_sound_entry,
 )
-from core.types import Packed7, U14LE
+from core.types import Packed7
 from core.client import _extract_download_file_size
 
 
@@ -116,16 +116,14 @@ def test_emulator_upload_download_delete_roundtrip():
     page0_resp = emu.handle_sysex(page0_req)[0][0]
     _cmd, _seq, status, payload0 = _decode_file_response(page0_resp)
     assert status == 0
-    p0, _ = U14LE.decode(payload0[:2])
-    assert int(p0.to_python()) == 0
+    assert payload0[:2] == bytes([0x00, 0x00])
     assert payload0[2 : 2 + DOWNLOAD_CHUNK_SIZE] == pcm[:DOWNLOAD_CHUNK_SIZE]
 
     page1_req = DownloadChunkRequest(page=1).build(seq=16)
     page1_resp = emu.handle_sysex(page1_req)[0][0]
     _cmd, _seq, status, payload1 = _decode_file_response(page1_resp)
     assert status == 0
-    p1, _ = U14LE.decode(payload1[:2])
-    assert int(p1.to_python()) == 1
+    assert payload1[:2] == bytes([0x00, 0x01])
     assert payload1[2:] == pcm[DOWNLOAD_CHUNK_SIZE:]
 
     del_req = DeleteRequest(slot=slot).build(seq=17)
@@ -137,3 +135,40 @@ def test_emulator_upload_download_delete_roundtrip():
     dl_init_resp2 = emu.handle_sysex(dl_init_req2)[0][0]
     _cmd, _seq, status, _payload = _decode_file_response(dl_init_resp2)
     assert status != 0
+
+
+def test_emulator_rejects_out_of_sequence_download_page():
+    # EP-133 OS 2.6.1 serves only the next sequential page of a GET: any other
+    # page gets status 1 "unexpected page" and the transfer is closed.
+    emu = EP133Emulator()
+    slot = next(s for s, sample in sorted(emu._samples.items()) if sample.size > 2 * DOWNLOAD_CHUNK_SIZE)
+
+    emu.handle_sysex(DownloadInitRequest(slot=slot).build(seq=1))
+    _cmd, _seq, status, _payload = _decode_file_response(
+        emu.handle_sysex(DownloadChunkRequest(page=0).build(seq=2))[0][0]
+    )
+    assert status == 0
+
+    _cmd, _seq, status, payload = _decode_file_response(
+        emu.handle_sysex(DownloadChunkRequest(page=2).build(seq=3))[0][0]
+    )
+    assert status == 1
+    assert payload == b"unexpected page"
+
+    _cmd, _seq, status, payload = _decode_file_response(
+        emu.handle_sysex(DownloadChunkRequest(page=1).build(seq=4))[0][0]
+    )
+    assert status == 1
+    assert payload == b"not initialized"
+
+
+def test_emulator_reports_storage_on_sounds_node():
+    # METADATA GET on /sounds (node 1000) is the device's storage query.
+    emu = EP133Emulator()
+    resp = emu.handle_sysex(MetadataGetRequest(node_id=1000, page=0).build(seq=1))[0][0]
+    _cmd, _seq, status, payload = _decode_file_response(resp)
+    assert status == 0
+    storage = json.loads(payload[2:].split(b"\x00", 1)[0].decode("utf-8"))
+    used = sum(sample.size for sample in emu._samples.values())
+    assert storage["max_capacity"] > 0
+    assert storage["free_space_in_bytes"] == storage["max_capacity"] - used

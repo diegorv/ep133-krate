@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import Any, Dict, Optional, Type, TypeVar, ClassVar
 from abc import ABC
-from .types import Packed7, U7, BE16, BE32, U14, U14LE, RawBytes, NullBytes
+from .types import Packed7, U7, BE16, BE32, U14, RawBytes, NullBytes
 
 
 # --- Exception Hierarchy ---
@@ -225,8 +225,6 @@ class BE32Field(Field):
     def __init__(self, **kwargs): super().__init__(wire_type=BE32, **kwargs)
 class U14Field(Field):
     def __init__(self, **kwargs): super().__init__(wire_type=U14, **kwargs)
-class U14LEField(Field):
-    def __init__(self, **kwargs): super().__init__(wire_type=U14LE, **kwargs)
 class RawBytesField(Field):
     def __init__(self, **kwargs): super().__init__(wire_type=RawBytes, **kwargs)
 class NullBytesField(Field):
@@ -366,7 +364,7 @@ class DownloadChunkRequest(FileMessage):
     opcode = SysExCmd.DOWNLOAD
     file_op = U7Field(default=FileOp.GET)
     get_type = U7Field(default=GetType.DATA)
-    page = U14LEField(default=0)
+    page = BE16Field(default=0)
 
 class UploadInitRequest(FileMessage):
     opcode = SysExCmd.UPLOAD

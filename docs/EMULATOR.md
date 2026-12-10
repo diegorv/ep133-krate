@@ -27,7 +27,7 @@ Krate's high request-ID bytes.
 | Route | Emulated behavior |
 |---|---|
 | `0x6A` | LIST on node `1000` only, 24 entries per page. METADATA GET splits JSON into 320-byte pages and emits placeholder metadata for missing slots. SET updates existing samples. |
-| `0x7D` | GET selects one download slot and returns synthetic open fields. Data uses 433-byte chunks and Krate's U14LE page encoding. If there is no selected sample, the data handler can fall back to the first occupied slot. |
+| `0x7D` | GET selects one download slot and returns synthetic open fields. Data uses 433-byte chunks and a big-endian u16 page. As on OS 2.6.1, only the next sequential page is served: another page number returns status 1 `unexpected page` and closes the transfer, and a page request with no open transfer returns `not initialized`. |
 | `0x7E` | PUT stages one active stream and marks EOF on an empty page. The emulator commits on `0x0B` and returns an empty success body. On the device `0x0B` reads a STAT record. This route also handles DELETE. |
 
 Byte `0x61` is ignored. A non-FILE request with byte `0x77` can return a

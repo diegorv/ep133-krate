@@ -91,14 +91,17 @@ on 2.5.1, where it plays raw slot audio without pad trim or envelope.
 GET transfers raw little-endian signed 16-bit PCM for samples or TAR bytes
 for projects. Stop at the size reported by GET open. Reference clients
 use offset zero for whole files. Krate appends five zero bytes after the
-file ID and uses a little-endian 14-bit page field. Its 2.0.5 trace shows
-324 data bytes per full page and echoes the requested page bytes.
+file ID and requests pages with a big-endian u16, in order. OS 2.6.1 serves
+only the next sequential page: any other page number gets status `1` with the
+reason `unexpected page` and closes the transfer. Krate's 2.0.5 trace, taken
+when it still sent a little-endian 14-bit page field, shows 324 data bytes per
+full page and echoes the requested page bytes, so that firmware did not
+validate the page number.
 
 The official tool on **the same 2.0.5 device** uses a 21-byte preview open,
 big-endian page numbers and 320-byte pages for a 16,000-byte preview.
 Reference whole-file reads on **2.5.1** use big-endian pages and a shorter
-open request. The meaning of the extended open fields and the effect of
-Krate's page encoding on whole-file byte order remain open.
+open request. The meaning of the extended open fields remains open.
 [Preview trace](captures/sniffer-rename54-txrx.jsonl#L15-L25), [Reference whole-file read](https://github.com/kmorrill/ep-series-sysex/blob/main/epsysex/fileclient.py#L361-L397)
 
 Completed 2.0.5 GETs in the archive are followed by successful FILE
